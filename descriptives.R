@@ -136,7 +136,7 @@ filenames <- str_c(store_directory, map_chr(basename(urls), URLencode), ".txt")
 
 dir.create(store_directory, showWarnings = FALSE)
 
-# helper function that only downloads files that don't exist yet
+# Helper function that only downloads files that don't exist yet
 download_files <- function(source, dest) {
   if (!file.exists(dest)) {
     download.file(source, dest, quiet = TRUE)
@@ -144,7 +144,7 @@ download_files <- function(source, dest) {
   }
 }
 
-# download all files
+# Download all files
 walk2(urls, filenames, download_files, .progress = TRUE)
 
 ## STEP 3: merge data based on rural variable values
@@ -168,7 +168,7 @@ localities_df <- svelegible_df |>
 ## STEP 4: obtain final descriptives
 sv_descriptives <- localities_df |>
                   group_by(Entidad.federativa) |>
-                  filter(datos.ambito == "RURAL") |>
+                  filter(datos.ambito == "RURAL") |> # only rural localities
                   summarise(elegible_localities = n(),
                             total_population = sum(as.numeric(datos.pob_total)),
                             mean_population = mean(as.numeric(datos.pob_total)),
@@ -176,6 +176,8 @@ sv_descriptives <- localities_df |>
                             total_households = sum(as.numeric(datos.total_viviendas_habitadas)),
                             mean_households = mean(as.numeric(datos.total_viviendas_habitadas)),
                             sd_households = sd(as.numeric(datos.total_viviendas_habitadas)))
+
+write_csv(localities_df, "data/localities_df.csv") # save data
 
 sv_descriptives <- sv_descriptives |>
   rename(State = Entidad.federativa,  # For easier reading in output
