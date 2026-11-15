@@ -43,7 +43,7 @@ sv_jun26 |>
 # count of beneficiaries per state
 sv_state_count <- sv_jun26 |> 
   group_by(CVE_ENTIDAD) |>
-  summarize(n = n())
+  summarise(n = n())
 
 # States without SV beneficiaries are (state codes crosschecked with INEGI data):
 # 01 - Aguascalientes
