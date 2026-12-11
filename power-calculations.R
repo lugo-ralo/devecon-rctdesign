@@ -7,6 +7,7 @@
 ## AI DISCLAIMER ##
 # AI was utilised for debugging select parts of this code. The affected lines are:
   # Lines 113-114
+  # Lines 225-229
 # All other code was written without assistance of AI.
 
 # Necessary libraries
@@ -14,6 +15,8 @@ library(tidyverse)
 library(CRTSize) # For clustered treatment arm calculations
 library(Hmisc) # For weighted std. deviation; see https://www.rdocumentation.org/packages/Hmisc/versions/5.3-0/topics/wtd.stats 
 library(stargazer)
+  ## Hlavac, Marek (2022). stargazer: Well-Formatted Regression and Summary Statistics Tables.
+  ## R package version 5.2.3. https://CRAN.R-project.org/package=stargazer 
 
 # Set a seed (for replicability)
 set.seed(2026)
@@ -76,6 +79,14 @@ treatment_loc |>
   filter(datos_total_viviendas_habitadas >= 6) |>
   summarise(households = sum(datos_total_viviendas_habitadas))
 
+treatment_loc |>
+  group_by(municipio) |>
+  summarise(households = sum(datos_total_viviendas_habitadas)) |>
+  select(households) |>
+  as.vector() |>
+  unlist() |>
+  quantile()
+
 # Spillover localities have 10752 households across 367 localities
 spillover_loc |>
   summarise(households = sum(datos_total_viviendas_habitadas))
@@ -115,6 +126,14 @@ enigh_df <- enigh_df |>
 
 enigh_df <- enigh_df |>
   mutate(avg_income = round(rowMeans(pick(ing_1:ing_6), na.rm = TRUE), 2)) # six monthly measures are averaged into one monthly avg
+
+# Because SV is targeted at localities with IRS of very high, high, and medium, and excludes those with low and very low values,
+# we use the 60% quantile as a proxy cutoff for those households which would likely be eligible
+quantile(enigh_df$avg_income, probs = seq(0, 1, 0.2)) # cutoff is 4666.67 MXN
+
+enigh_df <- enigh_df |>
+  filter(avg_income < 4667)
+
 # Construct descriptives
   # NOTE: Because households can appear more than once under different people or income streams, we need to ensure that
   # HH values across rows are summed, and because the survey assigns weights to observations, we need to use weighted statistics
@@ -132,14 +151,14 @@ descriptives|>
   summarise(mean_income_guanajuato = weighted.mean(total_h_income, factor),
             std_deviation = sqrt(wtd.var(total_h_income, factor)))
 
-# The mean monthly income for a rural HH in Guanajuato is 16,725.57 MXN with a std. deviation of 15,454.19
+# The mean monthly income for a rural low-middle income HH in Guanajuato is 4168 MXN with a std. deviation of 3168
 
 ## Part 3: calculate number of clusters for within-municipality effect ##
   ## 3.1: Model 2 ##
 
 # First, we calculate for the treatment - spillover specification (within-municipality effect; model 2). Values specified as follows:
   # Effect size obtained from Crosta et al (2026); lower bound taken from income effect of monthly tranche 100 USD transfer (table 1, p. 32)
-  # Std. deviation taken 
+  # Std. deviation taken from the calculations above
   # m taken as the 25th quantile for number of households per locality in treatment group
   # Variable ICC values since it is not feasible to estimate ex ante
 
@@ -147,7 +166,7 @@ descriptives|>
 icc_levels <- seq(0.1, 1, by=0.1)
 
 clust_samples <- map(icc_levels, \(x) n4means(delta = 890,
-                                              sigma = 890*1.5, # Assumed to be a high  sd
+                                              sigma = 3168, # From previous exercise
                                               m = 6, 
                                               ICC = x, 
                                               AR = 1,
@@ -164,28 +183,16 @@ for(i in seq_along(clust_samples)){
   sample_sizes_df[[2]][[i]] <- ceiling(pluck(clust_samples[[i]][["n"]])) * 2
 }
 
-# Compliance rate: assuming 50% compliance rate
-sample_sizes_df <- sample_sizes_df |>
-  mutate(compliance_rate = 0.5,
-         adjusted_sample_size = (total_sample_size * (1/compliance_rate^2)))
-
 # Saving sample sizes table
 sample_sizes_df <- sample_sizes_df |>
-  mutate(icc_level = as.character(icc_level),
-         compliance_rate = as.character(compliance_rate)) |>
+  mutate(icc_level = as.character(icc_level)) |>
   rename("ICC" = icc_level,
-         "Sample size (unadjusted)" = total_sample_size,
-         "Compliance rate" = compliance_rate,
-         "Sample size (adjusted)" = adjusted_sample_size) 
-
-stargazer(sample_sizes_df, type = "html", out = "output/cluster_samples_model2.html", 
-          summary = FALSE, rownames = FALSE, style = "qje",
-          title = "Table 1: Minimum cluster sample size by intracluster correlation level for Model 2 (treatment vs. spillover)")
+         "Sample size (Model 2)" = total_sample_size) 
 
   ## 3.2: Model 1 ##
 clust_samples_model1 <- map(icc_levels, \(x) n4means(delta = 1360,
-                                              sigma = 1360*1.25, 
-                                              m = 6, 
+                                              sigma = 3168, 
+                                              m = 64, 
                                               ICC = x, 
                                               AR = 1,
                                               alpha = 0.05,
@@ -201,20 +208,22 @@ for(i in seq_along(clust_samples_model1)){
   sample_sizes_model1_df[[2]][[i]] <- ceiling(pluck(clust_samples_model1[[i]][["n"]])) * 2
 }
 
-# Compliance rate: assuming 50% compliance rate
-sample_sizes_model1_df <- sample_sizes_model1_df |>
-  mutate(compliance_rate = 0.5,
-         adjusted_sample_size = (total_sample_size * (1/compliance_rate^2)))
-
 # Saving sample sizes table
 sample_sizes_model1_df <- sample_sizes_model1_df |>
-  mutate(icc_level = as.character(icc_level),
-         compliance_rate = as.character(compliance_rate)) |>
+  mutate(icc_level = as.character(icc_level)) |>
   rename("ICC" = icc_level,
-         "Sample size (unadjusted)" = total_sample_size,
-         "Compliance rate" = compliance_rate,
-         "Sample size (adjusted)" = adjusted_sample_size) 
+         "Sample size (Model 1)" = total_sample_size) 
 
-stargazer(sample_sizes_model1_df, type = "html", out = "output/cluster_samples_model1.html", 
+final_output <- sample_sizes_model1_df |>
+  left_join(sample_sizes_df, join_by(ICC))
+
+stargazer(final_output, type = "html", out = "output/power.html", 
           summary = FALSE, rownames = FALSE, style = "qje",
-          title = "Table 2: Minimum cluster sample size by intracluster correlation level for Model 1 (treatment vs. pure control)")
+          title = "Table 2: Minimum cluster sample size by intracluster correlation level for Models 1 and 2")
+
+## NOTE: this style tweaking is AI generated (otherwise the table's title wrapped awkwardly)
+html <- readLines("output/power.html")
+html <- sub("<table style=\"text-align:center\"",
+            "<table style=\"text-align:center; width:30%; margin:auto;\"",
+            html, fixed = TRUE)
+writeLines(html, "output/power.html")

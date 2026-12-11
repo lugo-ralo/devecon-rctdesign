@@ -17,6 +17,8 @@ library(jsonlite)
 library(httr)
 library(purrr)
 library(stargazer)
+  ## Hlavac, Marek (2022). stargazer: Well-Formatted Regression and Summary Statistics Tables.
+  ## R package version 5.2.3. https://CRAN.R-project.org/package=stargazer 
 
 ## Part 1: Descriptive data for most recent beneficiaries (June 2026) ##
 
@@ -200,4 +202,4 @@ sv_descriptives <- sv_descriptives |>
 as.data.frame(sv_descriptives) |>
 stargazer(type = "html", out = "output/descriptives.html", 
           summary = FALSE, rownames = FALSE, style = "qje",
-          title = "Figure 1- Descriptive statistics of eligible localities in states with no SV coverage")
+          title = "Table 1- Descriptive statistics of eligible localities in states with no SV coverage")
